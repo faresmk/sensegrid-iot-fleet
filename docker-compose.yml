@@ -1,0 +1,51 @@
+# Final project IoT fleet stack: Elasticsearch + Kibana + Logstash
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.4.4
+    container_name: iot-es
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms1g -Xmx1g
+    ports:
+      - "9200:9200"
+    volumes:
+      - esdata:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s http://localhost:9200 >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:9.4.4
+    container_name: iot-kibana
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - SERVER_HOST=0.0.0.0
+      - XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY=change-this-to-a-long-random-secret-32-plus-chars
+      - XPACK_SECURITY_ENCRYPTIONKEY=change-this-to-a-long-random-secret-32-plus-chars
+      - XPACK_REPORTING_ENCRYPTIONKEY=change-this-to-a-long-random-secret-32-plus-chars
+    ports:
+      - "5601:5601"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:9.4.4
+    container_name: iot-logstash
+    environment:
+      - LS_JAVA_OPTS=-Xms512m -Xmx512m
+      - XPACK_MONITORING_ENABLED=false
+      - PIPELINE_ECS_COMPATIBILITY=disabled
+      - CONFIG_RELOAD_AUTOMATIC=true
+    volumes:
+      - ./pipeline:/usr/share/logstash/pipeline
+      - ./logs:/var/log/iot-fleet:ro
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+
+volumes:
+  esdata:
